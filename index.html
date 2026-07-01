@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小红书聚光 API 授权回调</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #ff2442;
+      --primary-dark: #d91f38;
+      --border: #e5e7eb;
+      --success: #047857;
+      --warning: #b45309;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+      background: radial-gradient(circle at top, #fff1f3 0, var(--bg) 42%);
+      color: var(--text);
+    }
+
+    main {
+      width: min(760px, 100%);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 20px 50px rgba(31, 41, 55, 0.08);
+      padding: 32px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: 26px;
+      line-height: 1.25;
+    }
+
+    p {
+      margin: 10px 0;
+      line-height: 1.7;
+      color: var(--muted);
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 18px 0 10px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      background: #ecfdf5;
+      color: var(--success);
+    }
+
+    .status.warning {
+      background: #fffbeb;
+      color: var(--warning);
+    }
+
+    .field {
+      margin-top: 18px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    textarea,
+    input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", "Courier New", monospace;
+      color: var(--text);
+      background: #fafafa;
+    }
+
+    textarea {
+      min-height: 96px;
+      resize: vertical;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+    }
+
+    button:hover {
+      background: var(--primary-dark);
+    }
+
+    button.secondary {
+      color: var(--text);
+      background: #f3f4f6;
+    }
+
+    button.secondary:hover {
+      background: #e5e7eb;
+    }
+
+    .note {
+      margin-top: 22px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>小红书聚光 API 授权回调</h1>
+    <p>如果授权成功，本页面会自动从当前网址中读取授权码。请复制授权码，并尽快用于换取 Token。</p>
+
+    <div id="status" class="status">正在读取授权结果...</div>
+
+    <section id="result" class="hidden">
+      <div class="field">
+        <label for="authCode">授权码 auth_code / code</label>
+        <textarea id="authCode" readonly></textarea>
+      </div>
+
+      <div class="field">
+        <label for="stateValue">state 参数</label>
+        <input id="stateValue" readonly>
+      </div>
+
+      <div class="field">
+        <label for="fullUrl">完整回调地址</label>
+        <textarea id="fullUrl" readonly></textarea>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="copyCode">复制授权码</button>
+        <button type="button" id="copyUrl" class="secondary">复制完整地址</button>
+      </div>
+    </section>
+
+    <section id="empty" class="hidden">
+      <div class="note">
+        当前地址中没有检测到 <code>auth_code</code> 或 <code>code</code> 参数。请确认您是从小红书授权页面跳转回来的，或者检查回调地址是否填写正确。
+      </div>
+    </section>
+
+    <div class="note">
+      注意：授权码通常有效期很短。长期自动化任务应使用授权码换取 <code>access_token</code> 和 <code>refresh_token</code>，不要依赖授权码本身。
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const authCode = params.get("auth_code") || params.get("code") || "";
+    const state = params.get("state") || "";
+
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+    const emptyEl = document.getElementById("empty");
+    const authCodeEl = document.getElementById("authCode");
+    const stateEl = document.getElementById("stateValue");
+    const fullUrlEl = document.getElementById("fullUrl");
+    const copyCodeBtn = document.getElementById("copyCode");
+    const copyUrlBtn = document.getElementById("copyUrl");
+
+    function showMessage(text, isWarning = false) {
+      statusEl.textContent = text;
+      statusEl.classList.toggle("warning", isWarning);
+    }
+
+    async function copyText(text, successText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showMessage(successText);
+      } catch (error) {
+        showMessage("复制失败，请手动选中文本复制。", true);
+      }
+    }
+
+    if (authCode) {
+      authCodeEl.value = authCode;
+      stateEl.value = state;
+      fullUrlEl.value = window.location.href;
+      resultEl.classList.remove("hidden");
+      showMessage("已读取到授权码，请尽快复制并换取 Token。");
+    } else {
+      emptyEl.classList.remove("hidden");
+      showMessage("没有检测到授权码。", true);
+    }
+
+    copyCodeBtn.addEventListener("click", () => {
+      copyText(authCodeEl.value, "授权码已复制。");
+    });
+
+    copyUrlBtn.addEventListener("click", () => {
+      copyText(fullUrlEl.value, "完整回调地址已复制。");
+    });
+  </script>
+</body>
+</html>
